@@ -7,7 +7,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  --font-sans: var(--font-geist-sans), "Pretendard Variable", "Pretendard",
+    -apple-system, BlinkMacSystemFont, "Noto Sans KR", system-ui, sans-serif;
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
@@ -83,6 +84,111 @@
   --sidebar-ring: oklch(0.708 0 0);
 }
 
+/* 팝: 밝은 보라/핑크 톤 */
+.pop {
+  --background: oklch(0.97 0.02 300);
+  --foreground: oklch(0.22 0.04 300);
+  --card: oklch(0.99 0.015 300);
+  --card-foreground: oklch(0.22 0.04 300);
+  --popover: oklch(0.99 0.015 300);
+  --popover-foreground: oklch(0.22 0.04 300);
+  --primary: oklch(0.55 0.25 300);
+  --primary-foreground: oklch(0.99 0.01 300);
+  --secondary: oklch(0.94 0.04 320);
+  --secondary-foreground: oklch(0.28 0.06 300);
+  --muted: oklch(0.94 0.03 300);
+  --muted-foreground: oklch(0.45 0.06 300);
+  --accent: oklch(0.88 0.12 350);
+  --accent-foreground: oklch(0.25 0.08 320);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.88 0.04 300);
+  --input: oklch(0.9 0.03 300);
+  --ring: oklch(0.6 0.2 300);
+  --chart-1: oklch(0.65 0.2 300);
+  --chart-2: oklch(0.7 0.15 330);
+  --chart-3: oklch(0.55 0.2 280);
+  --chart-4: oklch(0.75 0.12 350);
+  --chart-5: oklch(0.6 0.18 310);
+  --sidebar: oklch(0.97 0.02 300);
+  --sidebar-foreground: oklch(0.22 0.04 300);
+  --sidebar-primary: oklch(0.55 0.25 300);
+  --sidebar-primary-foreground: oklch(0.99 0.01 300);
+  --sidebar-accent: oklch(0.94 0.04 320);
+  --sidebar-accent-foreground: oklch(0.28 0.06 300);
+  --sidebar-border: oklch(0.88 0.04 300);
+  --sidebar-ring: oklch(0.6 0.2 300);
+}
+
+/* 클래식: 크림/세피아 */
+.classic {
+  --background: oklch(0.97 0.01 80);
+  --foreground: oklch(0.3 0.05 60);
+  --card: oklch(0.98 0.012 75);
+  --card-foreground: oklch(0.3 0.05 60);
+  --popover: oklch(0.98 0.012 75);
+  --popover-foreground: oklch(0.3 0.05 60);
+  --primary: oklch(0.3 0.05 60);
+  --primary-foreground: oklch(0.98 0.01 80);
+  --secondary: oklch(0.92 0.03 90);
+  --secondary-foreground: oklch(0.32 0.05 70);
+  --muted: oklch(0.93 0.02 85);
+  --muted-foreground: oklch(0.45 0.04 70);
+  --accent: oklch(0.5 0.08 100);
+  --accent-foreground: oklch(0.98 0.01 95);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.88 0.03 75);
+  --input: oklch(0.9 0.025 80);
+  --ring: oklch(0.45 0.06 90);
+  --chart-1: oklch(0.55 0.08 95);
+  --chart-2: oklch(0.45 0.06 80);
+  --chart-3: oklch(0.5 0.08 100);
+  --chart-4: oklch(0.42 0.05 70);
+  --chart-5: oklch(0.6 0.06 85);
+  --sidebar: oklch(0.96 0.015 78);
+  --sidebar-foreground: oklch(0.3 0.05 60);
+  --sidebar-primary: oklch(0.3 0.05 60);
+  --sidebar-primary-foreground: oklch(0.98 0.01 80);
+  --sidebar-accent: oklch(0.92 0.03 90);
+  --sidebar-accent-foreground: oklch(0.32 0.05 70);
+  --sidebar-border: oklch(0.88 0.03 75);
+  --sidebar-ring: oklch(0.45 0.06 90);
+}
+
+/* 레인보우: 밝은 배경 + 다채로운 포인트 */
+.rainbow {
+  --background: oklch(0.995 0.005 280);
+  --foreground: oklch(0.22 0.03 260);
+  --card: oklch(1 0.01 300);
+  --card-foreground: oklch(0.22 0.03 260);
+  --popover: oklch(1 0.01 300);
+  --popover-foreground: oklch(0.22 0.03 260);
+  --primary: oklch(0.55 0.22 280);
+  --primary-foreground: oklch(0.99 0.01 300);
+  --secondary: oklch(0.94 0.05 200);
+  --secondary-foreground: oklch(0.28 0.06 260);
+  --muted: oklch(0.95 0.02 260);
+  --muted-foreground: oklch(0.45 0.05 250);
+  --accent: oklch(0.65 0.15 195);
+  --accent-foreground: oklch(0.15 0.04 220);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.9 0.04 280);
+  --input: oklch(0.93 0.03 260);
+  --ring: oklch(0.6 0.18 300);
+  --chart-1: oklch(0.65 0.2 25);
+  --chart-2: oklch(0.65 0.18 140);
+  --chart-3: oklch(0.65 0.18 260);
+  --chart-4: oklch(0.65 0.18 200);
+  --chart-5: oklch(0.65 0.18 320);
+  --sidebar: oklch(0.98 0.015 280);
+  --sidebar-foreground: oklch(0.22 0.03 260);
+  --sidebar-primary: oklch(0.55 0.22 280);
+  --sidebar-primary-foreground: oklch(0.99 0.01 300);
+  --sidebar-accent: oklch(0.65 0.15 195);
+  --sidebar-accent-foreground: oklch(0.15 0.04 220);
+  --sidebar-border: oklch(0.9 0.04 280);
+  --sidebar-ring: oklch(0.6 0.18 300);
+}
+
 .dark {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);
@@ -127,4 +233,19 @@
   html {
     @apply font-sans;
   }
+}
+
+/* 채팅 버블 안 마크다운 */
+.prose-chat {
+  font-size: 0.875rem;
+  line-height: 1.55;
+  word-break: break-word;
+}
+
+.prose-chat :first-child {
+  margin-top: 0;
+}
+
+.prose-chat :last-child {
+  margin-bottom: 0;
 }
