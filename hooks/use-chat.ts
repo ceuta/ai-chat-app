@@ -3,13 +3,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { AppError, AppErrorCode } from "@/lib/errors";
-import { chatMessagesStorageKey } from "@/lib/storage";
+import {
+  messageRowToDomain,
+  type MessageRow,
+} from "@/lib/supabase-mappers";
+import { getSupabaseBrowserClient } from "@/lib/supabase";
 import {
   DEFAULT_GEMINI_MODEL_ID,
   type Message,
   type ToolCallInfo,
 } from "@/lib/types";
-import { useLocalStorage } from "./use-local-storage";
 
 const APP_ERROR_CODES: readonly AppErrorCode[] = [
   "UNAUTHORIZED",
@@ -93,10 +96,6 @@ export interface UseChatOptions {
 }
 
 export function useChat(sessionId: string, options?: UseChatOptions) {
-  const storageKey = sessionId
-    ? chatMessagesStorageKey(sessionId)
-    : "chat-messages:__none__";
-
   const onStreamCompleteRef = useRef(options?.onStreamComplete);
   useEffect(() => {
     onStreamCompleteRef.current = options?.onStreamComplete;
@@ -122,14 +121,35 @@ export function useChat(sessionId: string, options?: UseChatOptions) {
     modelRef.current = options?.model ?? DEFAULT_GEMINI_MODEL_ID;
   }, [options?.model]);
 
-  const [messages, setMessages] = useLocalStorage<Message[]>(
-    storageKey,
-    EMPTY_MESSAGES,
-  );
-  const messagesRef = useRef(messages);
+  const [messages, setMessages] = useState<Message[]>(EMPTY_MESSAGES);
+
   useEffect(() => {
-    messagesRef.current = messages;
-  }, [messages]);
+    if (!sessionId) {
+      setMessages(EMPTY_MESSAGES);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const supabase = getSupabaseBrowserClient();
+      const { data, error } = await supabase
+        .from("messages")
+        .select("*")
+        .eq("session_id", sessionId)
+        .order("created_at", { ascending: true });
+      if (cancelled) return;
+      if (error) {
+        console.error(error);
+        setMessages(EMPTY_MESSAGES);
+        return;
+      }
+      setMessages(
+        (data ?? []).map((r) => messageRowToDomain(r as MessageRow)),
+      );
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId]);
 
   /** Title generation: first user turn until assistant reply fully finishes. */
   const isFirstExchangeRef = useRef(false);
@@ -150,9 +170,21 @@ export function useChat(sessionId: string, options?: UseChatOptions) {
     async (
       bodyMessages: Message[],
       assistantMsgId: string,
-      revertTo: Message[],
     ): Promise<boolean> => {
       abortRef.current = new AbortController();
+
+      const setAssistantErrorMessage = (message: string) => {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantMsgId
+              ? {
+                  ...m,
+                  content: m.content || message,
+                }
+              : m,
+          ),
+        );
+      };
 
       try {
         const res = await fetch("/api/chat/stream", {
@@ -171,13 +203,13 @@ export function useChat(sessionId: string, options?: UseChatOptions) {
         if (!res.ok) {
           const data = await res.json().catch(() => null);
           const parsed = parseJsonError(data);
-          setError(
+          const appErr =
             parsed ?? {
               code: "SERVER_ERROR",
               message: "요청에 실패했습니다.",
-            },
-          );
-          setMessages(revertTo);
+            };
+          setError(appErr);
+          setAssistantErrorMessage(appErr.message);
           return false;
         }
 
@@ -187,7 +219,7 @@ export function useChat(sessionId: string, options?: UseChatOptions) {
             code: "SERVER_ERROR",
             message: "응답 본문이 없습니다.",
           });
-          setMessages(revertTo);
+          setAssistantErrorMessage("응답 본문이 없습니다.");
           return false;
         }
 
@@ -207,7 +239,7 @@ export function useChat(sessionId: string, options?: UseChatOptions) {
 
             if (isErrorPayload(payload)) {
               setError(payload.error);
-              setMessages(revertTo);
+              setAssistantErrorMessage(payload.error.message);
               return false;
             }
 
@@ -328,14 +360,17 @@ export function useChat(sessionId: string, options?: UseChatOptions) {
         }
       } catch (err) {
         if ((err as Error).name === "AbortError") {
-          setMessages(revertTo);
+          // 사용자 취소 시에는 입력한 질문은 유지하고, 빈 어시스턴트 버블만 제거한다.
+          setMessages((prev) =>
+            prev.filter((m) => m.id !== assistantMsgId),
+          );
           return false;
         }
         setError({
           code: "SERVER_ERROR",
           message: "문제가 발생했습니다. 다시 시도해 주세요.",
         });
-        setMessages(revertTo);
+        setAssistantErrorMessage("문제가 발생했습니다. 다시 시도해 주세요.");
         return false;
       } finally {
         abortRef.current = null;
@@ -347,12 +382,26 @@ export function useChat(sessionId: string, options?: UseChatOptions) {
           const first = isFirstExchangeRef.current;
           isFirstExchangeRef.current = false;
           queueMicrotask(() => {
-            onStreamCompleteRef.current?.({
-              sessionId,
-              messages: prev,
-              isFirstExchange: first,
-              model: modelRef.current,
-            });
+            void (async () => {
+              const supabase = getSupabaseBrowserClient();
+              const { error: insErr } = await supabase.from("messages").insert({
+                id: assistant.id,
+                session_id: sessionId,
+                role: "assistant",
+                content: assistant.content,
+                tool_calls: assistant.toolCalls ?? null,
+                created_at: assistant.createdAt,
+              });
+              if (insErr) {
+                console.error(insErr);
+              }
+              onStreamCompleteRef.current?.({
+                sessionId,
+                messages: prev,
+                isFirstExchange: first,
+                model: modelRef.current,
+              });
+            })();
           });
         }
         return prev;
@@ -360,7 +409,7 @@ export function useChat(sessionId: string, options?: UseChatOptions) {
 
       return true;
     },
-    [sessionId, setMessages],
+    [sessionId],
   );
 
   const send = useCallback(
@@ -385,13 +434,30 @@ export function useChat(sessionId: string, options?: UseChatOptions) {
         createdAt: Date.now(),
       };
 
+      const supabase = getSupabaseBrowserClient();
+      const { error: userInsErr } = await supabase.from("messages").insert({
+        id: userMsg.id,
+        session_id: sessionId,
+        role: "user",
+        content: userMsg.content,
+        tool_calls: null,
+        created_at: userMsg.createdAt,
+      });
+      if (userInsErr) {
+        console.error(userInsErr);
+        setError({
+          code: "SERVER_ERROR",
+          message: "메시지를 저장하지 못했습니다.",
+        });
+        return false;
+      }
+
       const toSend = [...messages, userMsg];
       setMessages([...toSend, assistantMsg]);
       setError(null);
       setIsStreaming(true);
 
-      const previous = messages;
-      const ok = await runStream(toSend, assistantMsg.id, previous);
+      const ok = await runStream(toSend, assistantMsg.id);
       setIsStreaming(false);
 
       if (!ok) {
@@ -401,7 +467,7 @@ export function useChat(sessionId: string, options?: UseChatOptions) {
 
       return true;
     },
-    [isStreaming, messages, sessionId, setMessages, runStream],
+    [isStreaming, messages, sessionId, runStream],
   );
 
   return {

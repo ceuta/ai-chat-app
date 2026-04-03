@@ -2,13 +2,15 @@
 
 ## Module Context
 
-Shared server-side and isomorphic utilities. Provides the Gemini LLM adapter, MCP client wrapper, localStorage helpers, shared TypeScript types, and error mapping. Server-only modules must never be imported from client components or hooks.
+Shared server-side and isomorphic utilities. Provides the Gemini LLM adapter, MCP client wrapper, localStorage helpers, Supabase browser client + DB row mappers, shared TypeScript types, and error mapping. Server-only modules must never be imported from client components or hooks.
 
 **Planned sub-folders and files:**
 
 - `llm/gemini.ts` — Gemini SDK adapter, streaming helpers, model config.
 - `mcp/client.ts` — MCP client, tool-call parsing, server connection management.
 - `storage.ts` — typed localStorage read/write with SSR-safe fallback.
+- `supabase.ts` — browser `createClient` singleton (`NEXT_PUBLIC_*` env).
+- `supabase-mappers.ts` — map Supabase rows ↔ domain types from `types.ts`.
 - `errors.ts` — unified `AppErrorCode` type and HTTP status → code mapping.
 - `types.ts` — shared domain types (`Message`, `McpServer`, `ToolCall`, `AppError`).
 
@@ -18,7 +20,7 @@ Shared server-side and isomorphic utilities. Provides the Gemini LLM adapter, MC
 
 - **Gemini SDK:** `@google/generative-ai` — server only. Mark with `import "server-only"` to prevent accidental client bundling.
 - **MCP SDK:** `@modelcontextprotocol/sdk` — server only.
-- **Client-safe modules:** `storage.ts`, `types.ts`, `errors.ts` (no Node APIs, no SDK imports).
+- **Client-safe modules:** `storage.ts`, `types.ts`, `errors.ts`, `supabase.ts`, `supabase-mappers.ts` (no Node APIs in those; `supabase.ts` uses `@supabase/supabase-js` in the browser only).
 - Do not add a dependency that adds >50 kB to the client bundle without explicit justification.
 - Validate all `process.env` values at module load time — throw early with a clear message if required vars are missing.
 

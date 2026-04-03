@@ -2,7 +2,7 @@
 
 ## Project Context & Operations
 
-**Business Goal:** Build an AI chat app (MCP Host & Client) with Gemini LLM, tool-calling via MCP servers, and streaming responses. MVP uses localStorage only; no server DB.
+**Business Goal:** Build an AI chat app (MCP Host & Client) with Gemini LLM, tool-calling via MCP servers, and streaming responses. Chat sessions, messages, and MCP server configs persist in **Supabase**; profiles, active session id, and Gemini model choice use **localStorage**.
 
 **Tech Stack:** Next.js 16 (App Router) · React 19 · TypeScript 5 · Tailwind CSS v4 · shadcn/ui · Lucide icons · Gemini API
 
@@ -23,6 +23,8 @@ pnpm test             # vitest
 
 - `GEMINI_API_KEY` — Gemini API key
 - `LLM_MODEL` — model name (default: `gemini-2.0-flash`)
+- `NEXT_PUBLIC_SUPABASE_URL` — Supabase project URL
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` — Supabase anon (public) key for browser client
 
 ---
 
@@ -48,7 +50,7 @@ pnpm test             # vitest
 **Don't:**
 
 - Don't introduce a global state store (Zustand, Redux) without prior justification.
-- Don't add a server DB or ORM in MVP phase.
+- Don't add an extra server DB or ORM beyond Supabase for this app unless justified.
 - Don't add dependencies without checking if shadcn/ui or the standard library already covers the need.
 - Don't log sensitive fields (API keys, user tokens) anywhere in server logs.
 

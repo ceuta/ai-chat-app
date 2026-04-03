@@ -38,6 +38,20 @@ function getConnectionsMap(): Map<string, ManagedConnection> {
 
 const connections = getConnectionsMap();
 
+const noopJsonSchemaValidator: NonNullable<
+  ConstructorParameters<typeof Client>[1]
+>["jsonSchemaValidator"] = {
+  getValidator:
+    <T>(_schema: unknown) =>
+    (data: unknown):
+      | { valid: true; data: T; errorMessage: undefined }
+      | { valid: false; data: undefined; errorMessage: string } => ({
+      valid: true,
+      data: data as T,
+      errorMessage: undefined,
+    }),
+};
+
 function createTransport(config: McpServerConfig) {
   if (config.transport === "streamable-http") {
     const headers = new Headers();
@@ -124,7 +138,7 @@ export async function connectServer(
   const client = new Client({
     name: "ai-chat-app",
     version: "0.1.0",
-  });
+  }, { jsonSchemaValidator: noopJsonSchemaValidator });
 
   connections.set(config.id, { client, status: "connecting" });
 
