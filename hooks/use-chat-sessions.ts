@@ -1,122 +1,177 @@
 "use client";
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import type { ChatSession, Message } from "@/lib/types";
+import type { ChatSession } from "@/lib/types";
 import {
-  chatMessagesStorageKey,
-  readStorage,
-  removeStorage,
-  writeStorage,
-} from "@/lib/storage";
+  chatSessionRowToDomain,
+  type ChatSessionRow,
+} from "@/lib/supabase-mappers";
+import { getSupabaseBrowserClient } from "@/lib/supabase";
 import { useLocalStorage } from "./use-local-storage";
 
-const SESSIONS_KEY = "chat-sessions";
 const ACTIVE_KEY = "chat-active-session";
-const LEGACY_MESSAGES_KEY = "chat-messages";
 
 const EMPTY_SESSIONS: ChatSession[] = [];
 
 export function useChatSessions() {
-  const [sessions, setSessions] = useLocalStorage<ChatSession[]>(
-    SESSIONS_KEY,
-    EMPTY_SESSIONS,
-  );
+  const [sessions, setSessions] = useState<ChatSession[]>(EMPTY_SESSIONS);
   const [activeId, setActiveId] = useLocalStorage<string>(ACTIVE_KEY, "");
-
-  const initRef = useRef(false);
+  const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
-    if (initRef.current) return;
-    initRef.current = true;
-
-    let list = readStorage<ChatSession[]>(SESSIONS_KEY, []);
-    const legacy = readStorage<Message[]>(LEGACY_MESSAGES_KEY, []);
-
-    if (list.length === 0 && legacy.length > 0) {
-      const id = crypto.randomUUID();
-      list = [
-        {
-          id,
-          title: "이전 대화",
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        },
-      ];
-      writeStorage(SESSIONS_KEY, list);
-      writeStorage(chatMessagesStorageKey(id), legacy);
-      removeStorage(LEGACY_MESSAGES_KEY);
+    let cancelled = false;
+    (async () => {
+      const supabase = getSupabaseBrowserClient();
+      const { data, error } = await supabase
+        .from("chat_sessions")
+        .select("*")
+        .order("updated_at", { ascending: false });
+      if (cancelled) return;
+      if (error) {
+        console.error(error);
+        setHydrated(true);
+        return;
+      }
+      let list = (data ?? []).map((r) =>
+        chatSessionRowToDomain(r as ChatSessionRow),
+      );
+      if (list.length === 0) {
+        const id = crypto.randomUUID();
+        const now = Date.now();
+        const { data: row, error: insErr } = await supabase
+          .from("chat_sessions")
+          .insert({
+            id,
+            title: "새 채팅",
+            created_at: now,
+            updated_at: now,
+          })
+          .select()
+          .single();
+        if (cancelled || insErr || !row) {
+          setHydrated(true);
+          return;
+        }
+        list = [chatSessionRowToDomain(row as ChatSessionRow)];
+      }
       setSessions(list);
-      setActiveId(id);
-      return;
-    }
+      setHydrated(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-    if (list.length === 0) {
-      const id = crypto.randomUUID();
-      list = [
-        {
-          id,
-          title: "새 채팅",
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        },
-      ];
-      writeStorage(SESSIONS_KEY, list);
-      setSessions(list);
-      setActiveId(id);
-      return;
+  useEffect(() => {
+    if (!hydrated || sessions.length === 0) return;
+    if (!activeId || !sessions.some((s) => s.id === activeId)) {
+      setActiveId(sessions[0].id);
     }
+  }, [hydrated, sessions, activeId, setActiveId]);
 
-    const storedActive = readStorage<string>(ACTIVE_KEY, "");
-    if (!storedActive || !list.some((s) => s.id === storedActive)) {
-      setActiveId(list[0].id);
-    }
-  }, [setSessions, setActiveId]);
-
-  const createSession = useCallback(() => {
+  const createSession = useCallback(async () => {
+    const supabase = getSupabaseBrowserClient();
     const id = crypto.randomUUID();
+    const now = Date.now();
     const session: ChatSession = {
       id,
       title: "새 채팅",
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
+      createdAt: now,
+      updatedAt: now,
     };
+    const { error } = await supabase.from("chat_sessions").insert({
+      id,
+      title: session.title,
+      created_at: now,
+      updated_at: now,
+    });
+    if (error) {
+      console.error(error);
+      return;
+    }
     setSessions((prev) => [...prev, session]);
     setActiveId(id);
-  }, [setSessions, setActiveId]);
+  }, [setActiveId]);
 
   const deleteSession = useCallback(
-    (id: string) => {
-      removeStorage(chatMessagesStorageKey(id));
-      setSessions((prev) => {
-        const next = prev.filter((s) => s.id !== id);
-        if (next.length === 0) {
-          const newId = crypto.randomUUID();
-          const session: ChatSession = {
+    async (id: string) => {
+      const supabase = getSupabaseBrowserClient();
+      const { error } = await supabase
+        .from("chat_sessions")
+        .delete()
+        .eq("id", id);
+      if (error) {
+        console.error(error);
+        return;
+      }
+
+      const { data: remaining, error: listErr } = await supabase
+        .from("chat_sessions")
+        .select("*")
+        .order("updated_at", { ascending: false });
+      if (listErr) {
+        console.error(listErr);
+        return;
+      }
+
+      if (!remaining || remaining.length === 0) {
+        const newId = crypto.randomUUID();
+        const now = Date.now();
+        const { data: row, error: insErr } = await supabase
+          .from("chat_sessions")
+          .insert({
             id: newId,
             title: "새 채팅",
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
-          };
-          setActiveId(newId);
-          return [session];
+            created_at: now,
+            updated_at: now,
+          })
+          .select()
+          .single();
+        if (insErr || !row) {
+          console.error(insErr);
+          return;
         }
-        setActiveId((aid) => (aid === id ? next[0].id : aid));
-        return next;
-      });
+        setSessions([chatSessionRowToDomain(row as ChatSessionRow)]);
+        setActiveId(newId);
+        return;
+      }
+
+      setSessions(
+        remaining.map((r) => chatSessionRowToDomain(r as ChatSessionRow)),
+      );
+      setActiveId((aid) => (aid === id ? remaining[0].id : aid));
     },
-    [setSessions, setActiveId],
+    [setActiveId],
   );
 
   const updateSession = useCallback(
-    (id: string, patch: Partial<Pick<ChatSession, "title" | "updatedAt">>) => {
+    async (
+      id: string,
+      patch: Partial<Pick<ChatSession, "title" | "updatedAt">>,
+    ) => {
+      const supabase = getSupabaseBrowserClient();
+      const updatedAt = patch.updatedAt ?? Date.now();
+      const { error } = await supabase
+        .from("chat_sessions")
+        .update({
+          ...(patch.title !== undefined ? { title: patch.title } : {}),
+          updated_at: updatedAt,
+        })
+        .eq("id", id);
+      if (error) {
+        console.error(error);
+        return;
+      }
       setSessions((prev) =>
         prev.map((s) =>
-          s.id === id ? { ...s, ...patch, updatedAt: patch.updatedAt ?? Date.now() } : s,
+          s.id === id
+            ? { ...s, ...patch, updatedAt }
+            : s,
         ),
       );
     },
-    [setSessions],
+    [],
   );
 
   return {

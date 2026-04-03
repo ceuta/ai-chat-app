@@ -2,12 +2,12 @@
 
 ## Module Context
 
-Client-side state and side-effect management. Hooks encapsulate streaming chat logic, MCP server configuration, and localStorage persistence. All external API calls are made through `fetch` to `app/api` — never directly to Gemini or MCP servers.
+Client-side state and side-effect management. Hooks encapsulate streaming chat logic, MCP server configuration, and persistence (Supabase for sessions/messages/MCP configs; localStorage for UI prefs). All Gemini/MCP traffic goes through `fetch` to `app/api` — never directly to Gemini or MCP servers from the client.
 
 **Planned hooks:**
 
-- `use-chat.ts` — message history, streaming state, send/cancel.
-- `use-mcp-servers.ts` — CRUD for MCP server configs, persisted to localStorage.
+- `use-chat.ts` — message history, streaming state, send/cancel; messages load/save via Supabase.
+- `use-mcp-servers.ts` — CRUD for MCP server configs in Supabase.
 - `use-local-storage.ts` — generic typed localStorage read/write with SSR safety.
 
 ---
@@ -96,7 +96,7 @@ Use `renderHook` from React Testing Library. Mock `fetch` with `vi.fn()` for str
 
 - Always return a `cancel` function alongside any streaming hook.
 - Clean up effects: return a cleanup function from `useEffect` (abort controllers, event listeners).
-- Persist MCP server config on every mutation via `use-local-storage`.
+- Persist MCP server config on every mutation via Supabase (`use-mcp-servers`).
 - Show user-friendly error strings, not raw error objects.
 
 **Don't:**

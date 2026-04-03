@@ -5,11 +5,9 @@ import { randomUUID } from "node:crypto";
 import {
   createPartFromFunctionResponse,
   FunctionCallingConfigMode,
-  type CallableTool,
   type Content,
   type FunctionCall,
   GoogleGenAI,
-  mcpToTool,
   type Part,
   type Tool,
 } from "@google/genai";
@@ -230,17 +228,19 @@ async function buildResponsePartsFromRouted(
           }),
         );
       } else {
-        const payload: Record<string, unknown> =
+        // Keep the live tool-response shape aligned with `messagesToContents`.
+        // A stable envelope helps Gemini consistently consume tool outputs
+        // across streaming rounds and persisted history replays.
+        const output: Record<string, unknown> =
           raw.structuredContent !== undefined &&
           raw.structuredContent !== null &&
           typeof raw.structuredContent === "object"
             ? (raw.structuredContent as Record<string, unknown>)
             : {
-                output: {
-                  content: raw.content,
-                  structuredContent: raw.structuredContent,
-                },
+                content: raw.content,
+                structuredContent: raw.structuredContent,
               };
+        const payload: Record<string, unknown> = { output };
         parts.push(createPartFromFunctionResponse(callId, name, payload));
       }
     } catch (e) {
@@ -256,9 +256,9 @@ async function buildResponsePartsFromRouted(
 }
 
 /**
- * Streams assistant text and MCP tool rounds. Uses `mcpToTool` when exactly one
- * server is connected; otherwise uses routed function declarations (unique names
- * per server). Tools are executed on the server and results are streamed to the client.
+ * Streams assistant text and MCP tool rounds using routed function declarations
+ * (unique names per server). Tools are executed on the server and results are
+ * streamed to the client.
  */
 export async function* streamChatWithTools(
   messages: Message[],
@@ -283,35 +283,15 @@ export async function* streamChatWithTools(
     return;
   }
 
-  let geminiTools: Tool[];
-  let callableTool: CallableTool | null = null;
-  let routed: RoutedMcpTool[] | null = null;
-  /** When using `mcpToTool`, the single connected server id (for UI labels). */
-  let singleConnectedServerId: string | undefined;
-
-  if (clients.length === 1) {
-    singleConnectedServerId = options.mcpServerIds.find(
-      (id) => getConnectedClients([id]).length > 0,
-    );
-    if (!singleConnectedServerId) {
-      yield* yieldTextOnlyFromStreamChat(messages, signal, sys, options.model);
-      return;
-    }
-    callableTool = mcpToTool(
-      clients[0] as Parameters<typeof mcpToTool>[0],
-    );
-    geminiTools = [await callableTool.tool()];
-  } else {
-    routed = await getConnectedToolsForServers(
-      options.mcpServerIds,
-      options.mcpServerNames,
-    );
-    if (routed.length === 0) {
-      yield* yieldTextOnlyFromStreamChat(messages, signal, sys, options.model);
-      return;
-    }
-    geminiTools = routedMcpToolsToGeminiTools(routed);
+  const routed = await getConnectedToolsForServers(
+    options.mcpServerIds,
+    options.mcpServerNames,
+  );
+  if (routed.length === 0) {
+    yield* yieldTextOnlyFromStreamChat(messages, signal, sys, options.model);
+    return;
   }
+  const geminiTools: Tool[] = routedMcpToolsToGeminiTools(routed);
 
   const hasTools = geminiTools.length > 0;
   if (!hasTools) {
@@ -372,19 +352,10 @@ export async function* streamChatWithTools(
         let serverId = "";
         let serverName = "";
 
-        if (callableTool && singleConnectedServerId) {
-          serverId = singleConnectedServerId;
-          serverName =
-            options.mcpServerNames[singleConnectedServerId]?.trim() ||
-            singleConnectedServerId ||
-            "MCP";
-          toolName = geminiName;
-        } else if (routed) {
-          const rt = resolveRoutedTool(routed, geminiName);
-          toolName = rt?.mcpToolName ?? geminiName;
-          serverId = rt?.serverId ?? "";
-          serverName = rt?.serverName ?? "";
-        }
+        const rt = resolveRoutedTool(routed, geminiName);
+        toolName = rt?.mcpToolName ?? geminiName;
+        serverId = rt?.serverId ?? "";
+        serverName = rt?.serverName ?? "";
 
         yield {
           toolCall: {
@@ -399,16 +370,11 @@ export async function* streamChatWithTools(
         };
       }
 
-      let responseParts: Part[];
-      if (callableTool) {
-        responseParts = await callableTool.callTool(calls);
-      } else {
-        responseParts = await buildResponsePartsFromRouted(
-          calls,
-          routed!,
-          signal,
-        );
-      }
+      const responseParts = await buildResponsePartsFromRouted(
+        calls,
+        routed,
+        signal,
+      );
 
       for (let i = 0; i < calls.length; i++) {
         const fc = calls[i];
@@ -419,34 +385,26 @@ export async function* streamChatWithTools(
         let toolName = fc.name ?? "";
         let serverId = "";
         let serverName = "";
-        if (callableTool && singleConnectedServerId) {
-          serverId = singleConnectedServerId;
-          serverName =
-            options.mcpServerNames[singleConnectedServerId]?.trim() ||
-            singleConnectedServerId ||
-            "MCP";
-          toolName = fc.name ?? "";
-        } else if (routed) {
-          const rt = resolveRoutedTool(routed, fc.name ?? "");
-          toolName = rt?.mcpToolName ?? (fc.name ?? "");
-          serverId = rt?.serverId ?? "";
-          serverName = rt?.serverName ?? "";
-        }
+        const rt = resolveRoutedTool(routed, fc.name ?? "");
+        toolName = rt?.mcpToolName ?? (fc.name ?? "");
+        serverId = rt?.serverId ?? "";
+        serverName = rt?.serverName ?? "";
 
         const summary = part
           ? summarizePartForUi(part)
           : { isError: true, error: "응답 없음" };
 
+        const toolResult: ToolResultStreamEvent = {
+          id,
+          toolName,
+          serverId,
+          serverName,
+          result: summary.result,
+          error: summary.error,
+          isError: summary.isError,
+        };
         yield {
-          toolResult: {
-            id,
-            toolName,
-            serverId,
-            serverName,
-            result: summary.result,
-            error: summary.error,
-            isError: summary.isError,
-          },
+          toolResult,
         };
       }
 
